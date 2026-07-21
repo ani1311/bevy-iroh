@@ -90,5 +90,17 @@ fn update(mut query: Query<&mut Transform, With<User>>, keys: Res<ButtonInput<Ke
 ```
 <!-- end_slide -->
 
-
-
+<!-- font_size: 2 -->
+Now to create the p2p connection, we do some iroh stuff:
+```
+let topic = TopicId::from_bytes(rand::random());
+let endpoint = Endpoint::bind(presets::N0).await?;
+```
+Create and join gossip, which gives us a sender and receier
+```
+let gossip = Gossip::builder().spawn(endpoint.clone());
+let (sender, receiver) = gossip
+  .subscribe_and_join(topic, endpoint_ids)
+  .await?
+  .split();
+```

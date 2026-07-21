@@ -1,34 +1,31 @@
 use bevy::{color::palettes::css::BLUE, prelude::*};
 
+use crate::game_state::GameState;
+
 #[derive(Component)]
-struct User;
+pub struct User;
 
-fn main() {
-    bevy::app::App::new()
-        .add_plugins(DefaultPlugins)
-        .add_systems(Startup, startup)
-        .add_systems(Update, update)
-        .run();
-}
-
-fn startup(
+pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
-    commands.spawn(Camera2d);
-
     let circle = meshes.add(Circle::new(10.0));
 
     commands.spawn((
         User,
+        DespawnOnExit(GameState::InGame),
         Mesh2d(circle),
         MeshMaterial2d(materials.add(Color::from(BLUE))),
         Transform::default(),
     ));
 }
 
-fn update(mut query: Query<&mut Transform, With<User>>, keys: Res<ButtonInput<KeyCode>>) {
+pub fn update(
+    mut query: Query<&mut Transform, With<User>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut game_state: ResMut<NextState<GameState>>,
+) {
     let vel = 4.0;
     let Ok(mut transform) = query.single_mut() else {
         println!("Value not found");
@@ -36,7 +33,6 @@ fn update(mut query: Query<&mut Transform, With<User>>, keys: Res<ButtonInput<Ke
     };
 
     for key in keys.get_pressed() {
-
         match key {
             KeyCode::ArrowLeft => {
                 (*transform).translation.x -= vel;
@@ -49,6 +45,9 @@ fn update(mut query: Query<&mut Transform, With<User>>, keys: Res<ButtonInput<Ke
             }
             KeyCode::ArrowDown => {
                 (*transform).translation.y -= vel;
+            }
+            KeyCode::KeyQ => {
+                game_state.set(GameState::MainMenu);
             }
             _ => {}
         }
