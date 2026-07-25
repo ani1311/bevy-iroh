@@ -124,7 +124,7 @@ fn create_game(network_bridge: &ResMut<NetworkBridge>, connection_status: &mut C
     if let Err(e) = network_bridge
         .as_ref()
         .to_network
-        .send(network::NetworkCommand::Create)
+        .send(network::FromBevyToIrohEvent::Create)
     {
         *connection_status = ConnectionStatus::Failed(format!("Failed to join: {}", e));
     }
@@ -154,7 +154,7 @@ fn join_game(
     if let Err(e) = network_bridge
         .as_ref()
         .to_network
-        .send(network::NetworkCommand::Join(ticket))
+        .send(network::FromBevyToIrohEvent::Join(ticket))
     {
         *connection_status = ConnectionStatus::Failed(format!("Failed to join: {}", e));
     }
