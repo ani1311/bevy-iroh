@@ -5,8 +5,8 @@ use bevy::{
 };
 
 use crate::{
-    game_state::{ConnectionStatus, GameState},
-    network::{self, NetworkBridge, Ticket},
+    bevy::{ConnectionStatus, game_state::GameState},
+    network_bridge::{FromBevyToIrohEvent, NetworkBridge},
 };
 
 #[derive(Component)]
@@ -124,7 +124,7 @@ fn create_game(network_bridge: &ResMut<NetworkBridge>, connection_status: &mut C
     if let Err(e) = network_bridge
         .as_ref()
         .to_network
-        .send(network::FromBevyToIrohEvent::Create)
+        .send(FromBevyToIrohEvent::Create)
     {
         *connection_status = ConnectionStatus::Failed(format!("Failed to join: {}", e));
     }
@@ -143,18 +143,12 @@ fn join_game(
         *connection_status = ConnectionStatus::Failed("Ticket is empty".to_string());
     }
 
-    let ticket = match input.value().to_string().parse::<Ticket>() {
-        Ok(val) => val,
-        Err(e) => {
-            *connection_status = ConnectionStatus::Failed(format!("Failed to parse ticket: {}", e));
-            return;
-        }
-    };
+    let ticket_str = input.value().to_string();
 
     if let Err(e) = network_bridge
         .as_ref()
         .to_network
-        .send(network::FromBevyToIrohEvent::Join(ticket))
+        .send(crate::network_bridge::FromBevyToIrohEvent::Join(ticket_str))
     {
         *connection_status = ConnectionStatus::Failed(format!("Failed to join: {}", e));
     }

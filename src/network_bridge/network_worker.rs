@@ -1,37 +1,12 @@
-use anyhow::bail;
-use bevy::prelude::*;
-use iroh::EndpointId;
+use anyhow::{Result, bail};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use crate::network::{
-    iroh::GossipNetwork,
-    iroh_ticket::Ticket,
-    message::{GossipEvent, IrohMessage, Message},
+use crate::{
+    network::{GossipEvent, GossipNetwork, Ticket},
+    network_bridge::{FromBevyToIrohEvent, FromIrohToBevyEvent, NetworkBridge},
 };
 
-#[derive(Debug, Clone)]
-pub enum FromBevyToIrohEvent {
-    Create,
-    Join(Ticket),
-    Send(Message),
-}
-
-#[derive(Debug, Clone)]
-pub enum FromIrohToBevyEvent {
-    Created(Ticket),
-    Joined,
-    PeerJoined(EndpointId),
-    PeerLeft(EndpointId),
-    Message(IrohMessage),
-}
-
-#[derive(Resource)]
-pub struct NetworkBridge {
-    pub to_network: UnboundedSender<FromBevyToIrohEvent>,
-    pub from_network: UnboundedReceiver<FromIrohToBevyEvent>,
-}
-
-pub fn setup_network(mut commands: Commands) {
+pub fn setup_network() -> Result<NetworkBridge> {
     let (to_network_tx, from_bevy_rx) = unbounded_channel::<FromBevyToIrohEvent>();
     let (to_bevy_tx, from_network_rx) = unbounded_channel::<FromIrohToBevyEvent>();
 
@@ -43,10 +18,10 @@ pub fn setup_network(mut commands: Commands) {
         runtime.block_on(network_worker(from_bevy_rx, to_bevy_tx));
     });
 
-    commands.insert_resource(NetworkBridge {
+    Ok(NetworkBridge {
         to_network: to_network_tx,
         from_network: from_network_rx,
-    });
+    })
 }
 
 async fn network_worker(
@@ -63,7 +38,7 @@ async fn network_worker(
     loop {
         tokio::select! {
             Some(command) = from_bevy.recv() => {
-                handle_bevy_message(&mut gossip_network,command).await;
+                handle_bevy_message(&mut gossip_network, command).await;
             },
             Ok(message) = gossip_network.recv() => {
                 handle_network_message(&to_bevy,message);
@@ -83,10 +58,13 @@ async fn establish_connection(
     let network = match command {
         FromBevyToIrohEvent::Create => {
             let network = GossipNetwork::create_network().await?;
-            to_bevy.send(FromIrohToBevyEvent::Created(network.get_ticket()))?;
+            to_bevy.send(FromIrohToBevyEvent::Created(
+                network.get_ticket().to_string(),
+            ))?;
             network
         }
-        FromBevyToIrohEvent::Join(ticket) => {
+        FromBevyToIrohEvent::Join(ticket_str) => {
+            let ticket = ticket_str.parse::<Ticket>()?;
             let network = GossipNetwork::join_network(ticket).await?;
             to_bevy.send(FromIrohToBevyEvent::Joined)?;
             network
@@ -106,14 +84,15 @@ async fn handle_bevy_message(network: &mut GossipNetwork, command: FromBevyToIro
                 eprintln!("Failed {}", e);
             }
         }
+
         FromBevyToIrohEvent::Create | FromBevyToIrohEvent::Join(_) => {}
     }
 }
 
 fn handle_network_message(to_bevy: &UnboundedSender<FromIrohToBevyEvent>, event: GossipEvent) {
     if let Err(e) = match event {
-        GossipEvent::PeerConnected(id) => to_bevy.send(FromIrohToBevyEvent::PeerJoined(id)),
-        GossipEvent::PeerDisconnected(id) => to_bevy.send(FromIrohToBevyEvent::PeerLeft(id)),
+        GossipEvent::PeerConnected(id) => to_bevy.send(FromIrohToBevyEvent::PeerJoined(id.into())),
+        GossipEvent::PeerDisconnected(id) => to_bevy.send(FromIrohToBevyEvent::PeerLeft(id.into())),
         GossipEvent::Message(m) => to_bevy.send(FromIrohToBevyEvent::Message(m)),
     } {
         eprint!("Failed to send message to bevy: {e}")

@@ -10,10 +10,9 @@ use iroh_gossip::{
 };
 
 use crate::network::message::GossipEvent;
-use crate::network::{
-    Ticket,
-    message::{IrohMessage, Message},
-};
+use crate::network::{Ticket, message::IrohMessage};
+use crate::network_bridge::MessaageWithIdentity;
+use crate::network_bridge::Message;
 
 pub struct GossipNetwork {
     local_id: EndpointId,
@@ -97,7 +96,11 @@ impl GossipNetwork {
         match event {
             Event::Received(m) => {
                 let im = IrohMessage::from_bytes(&m.content.as_ref())?;
-                return Ok(GossipEvent::Message(im));
+                let message_with_identity = MessaageWithIdentity {
+                    message: im.message,
+                    identity: im.sender.into(),
+                };
+                return Ok(GossipEvent::Message(message_with_identity));
             }
             Event::NeighborUp(endpoint_id) => {
                 println!("Gossip peer connected: {endpoint_id}");
@@ -113,8 +116,8 @@ impl GossipNetwork {
         }
     }
 
-    pub async fn send(&mut self, message: Message) -> Result<()> {
-        let bytes = IrohMessage::new(self.local_id, message).to_vec();
+    pub async fn send(&mut self, event: Message) -> Result<()> {
+        let bytes = IrohMessage::new(self.local_id, event).to_vec();
         self.gossip_sender.broadcast(bytes.into()).await?;
         Ok(())
     }

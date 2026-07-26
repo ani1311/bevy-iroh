@@ -1,36 +1,14 @@
-use std::collections::HashMap;
-
 use bevy::prelude::*;
-use iroh::EndpointId;
 
 use crate::{
-    game::User,
-    game_state::{ConnectionStatus, GameState},
-    network::{
-        FromIrohToBevyEvent, NetworkBridge, Ticket,
-        message::{IrohMessage, Message},
-    },
+    bevy::{ConnectionStatus, GameState, Peer, RemotePlayers, SessionInfo, User, send_add},
+    network_bridge::{FromIrohToBevyEvent, MessaageWithIdentity, Message, NetworkBridge},
 };
-
-#[derive(Resource, Default)]
-pub struct SessionInfo {
-    pub ticket: Option<Ticket>,
-}
-
-#[derive(Resource, Default)]
-pub struct RemotePlayers {
-    pub entities: HashMap<EndpointId, Entity>,
-}
-
-#[derive(Component)]
-pub struct Peer {
-    _endpoint_id: EndpointId,
-}
 
 pub fn bevy_event_reciever(
     mut network_bridge: ResMut<NetworkBridge>,
-    local_user: Query<(&Transform, &User)>,
     mut session: ResMut<SessionInfo>,
+    local_user: Query<(&Transform, &User)>,
     mut players: ResMut<RemotePlayers>,
     mut status: ResMut<ConnectionStatus>,
     mut game_state: ResMut<NextState<GameState>>,
@@ -60,23 +38,21 @@ pub fn bevy_event_reciever(
                 }
             }
             Ok(FromIrohToBevyEvent::PeerLeft(_id)) => {}
-            Err(_e) => {
-                break;
-            }
+            Err(_e) => break,
         }
     }
 }
 
 fn handle_message(
-    message: IrohMessage,
+    message: MessaageWithIdentity,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<ColorMaterial>>,
     commands: &mut Commands,
     players: &mut ResMut<RemotePlayers>,
 ) {
-    let caller = message.sender;
+    let caller = message.identity;
 
-    match message.into_message() {
+    match message.message {
         Message::Add(p, c) => {
             if players.entities.contains_key(&caller) {
                 return;
@@ -85,7 +61,7 @@ fn handle_message(
             let entity = commands
                 .spawn((
                     Peer {
-                        _endpoint_id: caller,
+                        endpoint_id: caller.clone(),
                     },
                     Mesh2d(circle),
                     MeshMaterial2d(materials.add(c)),
@@ -104,46 +80,5 @@ fn handle_message(
                 .entity(entity)
                 .insert(Transform::from_xyz(p.x, p.y, 0.0));
         }
-        Message::Empty => {}
     };
 }
-pub fn broadcast_add(query: Query<(&Transform, &User)>, network_bridge: ResMut<NetworkBridge>) {
-    let Ok((transform, user)) = query.single() else {
-        println!("Value not found");
-        return;
-    };
-    send_add(transform, user, &network_bridge);
-}
-
-fn send_add(transform: &Transform, user: &User, network_bridge: &NetworkBridge) {
-    let msg = Message::Add(transform.translation.truncate(), user.color);
-    if let Err(e) = network_bridge
-        .to_network
-        .send(super::FromBevyToIrohEvent::Send(msg))
-    {
-        eprintln!("Failed to send  dd{e}")
-    }
-}
-
-pub fn broadcast_position(
-    query: Query<&Transform, With<User>>,
-    network_bridge: ResMut<NetworkBridge>,
-) {
-    let Ok(transform) = query.single() else {
-        println!("Value not found");
-        return;
-    };
-
-    let msg = Message::SendPosition(Vec2 {
-        x: transform.translation.x,
-        y: transform.translation.y,
-    });
-    if let Err(e) = network_bridge
-        .to_network
-        .send(super::FromBevyToIrohEvent::Send(msg))
-    {
-        eprintln!("Failed to send pos {e}")
-    }
-}
-
-pub fn update_peer_position() {}

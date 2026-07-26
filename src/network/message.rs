@@ -1,26 +1,20 @@
 use anyhow::Result;
-use bevy::{color::Color, math::Vec2};
 use iroh::EndpointId;
 use serde::{Deserialize, Serialize};
+
+use crate::network_bridge::{MessaageWithIdentity, Message};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IrohMessage {
     pub sender: EndpointId,
-    message: Message,
+    pub message: Message,
     nonce: [u8; 16],
 }
 
 pub enum GossipEvent {
     PeerConnected(EndpointId),
     PeerDisconnected(EndpointId),
-    Message(IrohMessage),
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub enum Message {
-    Add(Vec2, Color),
-    SendPosition(Vec2),
-    Empty,
+    Message(MessaageWithIdentity),
 }
 
 impl IrohMessage {
@@ -34,10 +28,6 @@ impl IrohMessage {
             message,
             nonce: rand::random(),
         }
-    }
-
-    pub fn into_message(self) -> Message {
-        self.message
     }
 
     pub fn to_vec(&self) -> Vec<u8> {

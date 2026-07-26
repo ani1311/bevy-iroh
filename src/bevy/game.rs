@@ -1,12 +1,7 @@
 use bevy::prelude::*;
 use rand::RngExt;
 
-use crate::{game_state::GameState, network::SessionInfo};
-
-#[derive(Component)]
-pub struct User {
-    pub color: Color,
-}
+use crate::bevy::{GameState, SessionInfo, User};
 
 pub fn setup(
     mut commands: Commands,

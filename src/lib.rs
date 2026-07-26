@@ -1,4 +1,3 @@
-pub mod game;
-pub mod game_state;
-pub mod main_menu;
+pub mod bevy;
 pub mod network;
+pub mod network_bridge;
